@@ -1,5 +1,6 @@
 import { db } from "@/lib/db";
 import { anthropic } from "@/lib/anthropic";
+import { pushCrossSellInsightsToAgencyMail } from "@/lib/integrations/agencymail";
 import type { Client, Policy, Analysis } from "@/generated/prisma/client";
 
 type ClientWithPolicies = Client & { policies: Policy[] };
@@ -210,6 +211,11 @@ export async function runFullBookAnalysis(analysisId: string): Promise<void> {
         metrics,
       },
     });
+
+    // Push cross-sell insights to AgencyMail (fire-and-forget)
+    pushCrossSellInsightsToAgencyMail(analysisId).catch((err) =>
+      console.error("[Integration] AgencyMail post-analysis push error:", err)
+    );
   } catch (error) {
     console.error("Analysis failed:", error);
     await db.analysis.update({

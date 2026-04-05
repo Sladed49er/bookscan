@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -8,7 +9,7 @@ import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "sonner";
 import { format } from "date-fns";
-import { Settings, Database, Trash2, AlertTriangle } from "lucide-react";
+import { Settings, Database, Trash2, AlertTriangle, Plug, CheckCircle2, XCircle, Loader2 } from "lucide-react";
 
 export default function SettingsPage() {
   const org = trpc.organization.getCurrent.useQuery();
@@ -136,6 +137,9 @@ export default function SettingsPage() {
         </CardContent>
       </Card>
 
+      {/* Integrations */}
+      <IntegrationsCard />
+
       {/* Danger zone */}
       <Card className="border-destructive/50">
         <CardHeader>
@@ -165,5 +169,86 @@ export default function SettingsPage() {
         </CardContent>
       </Card>
     </div>
+  );
+}
+
+function IntegrationsCard() {
+  const integrationStatus = trpc.integrations.status.useQuery();
+  const testAgencyMail = trpc.integrations.testAgencyMail.useMutation({
+    onSuccess: (result) => {
+      if (result.ok) {
+        toast.success(result.message);
+      } else {
+        toast.error(result.message);
+      }
+    },
+    onError: (err) => toast.error(err.message),
+  });
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="text-base flex items-center gap-2">
+          <Plug className="h-4 w-4" />
+          Integrations
+        </CardTitle>
+        <CardDescription>
+          Connect BookScan to other apps to automatically share analysis insights.
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <div className="rounded-lg border p-4">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-3">
+              <div>
+                <p className="font-medium text-sm">AgencyMail</p>
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  Push high-priority cross-sell insights to trigger targeted campaigns.
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              {integrationStatus.data?.agencymail?.configured ? (
+                <Badge variant="secondary" className="gap-1 text-xs">
+                  <CheckCircle2 className="h-3 w-3 text-green-500" />
+                  Configured
+                </Badge>
+              ) : (
+                <Badge variant="outline" className="gap-1 text-xs">
+                  <XCircle className="h-3 w-3" />
+                  Not Configured
+                </Badge>
+              )}
+            </div>
+          </div>
+          <Separator className="my-3" />
+          <div className="space-y-3">
+            <p className="text-xs text-muted-foreground">
+              Set <code className="bg-muted px-1 py-0.5 rounded text-xs">AGENCYMAIL_API_URL</code>,{" "}
+              <code className="bg-muted px-1 py-0.5 rounded text-xs">AGENCYMAIL_API_KEY</code>, and{" "}
+              <code className="bg-muted px-1 py-0.5 rounded text-xs">AGENCYMAIL_AUTO_PUSH_INSIGHTS=true</code>{" "}
+              to enable automatic sync after each analysis.
+            </p>
+            {integrationStatus.data?.agencymail?.autoPushInsights && (
+              <p className="text-xs text-green-600">
+                Auto-push is enabled. HIGH-priority cross-sell insights will sync to AgencyMail after each analysis.
+              </p>
+            )}
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => testAgencyMail.mutate()}
+              disabled={testAgencyMail.isPending || !integrationStatus.data?.agencymail?.configured}
+            >
+              {testAgencyMail.isPending ? (
+                <><Loader2 className="h-4 w-4 mr-2 animate-spin" /> Testing...</>
+              ) : (
+                "Test Connection"
+              )}
+            </Button>
+          </div>
+        </div>
+      </CardContent>
+    </Card>
   );
 }

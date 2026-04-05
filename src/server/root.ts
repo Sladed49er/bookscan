@@ -4,6 +4,7 @@ import { dataSourceRouter } from "./routers/data-source";
 import { analysisRouter } from "./routers/analysis";
 import { clientRouter } from "./routers/client";
 import { apiKeyRouter } from "./routers/api-key";
+import { integrationsRouter } from "./routers/integrations";
 
 export const appRouter = router({
   organization: organizationRouter,
@@ -11,6 +12,7 @@ export const appRouter = router({
   analysis: analysisRouter,
   client: clientRouter,
   apiKey: apiKeyRouter,
+  integrations: integrationsRouter,
 });
 
 export type AppRouter = typeof appRouter;
