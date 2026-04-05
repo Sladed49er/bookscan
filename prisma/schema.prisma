@@ -1,0 +1,342 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ── Enums ──────────────────────────────────────────────
+
+enum LineOfBusiness {
+  PERSONAL_AUTO
+  HOMEOWNERS
+  RENTERS
+  UMBRELLA
+  LIFE
+  HEALTH
+  DISABILITY
+  COMMERCIAL_AUTO
+  COMMERCIAL_PROPERTY
+  GENERAL_LIABILITY
+  WORKERS_COMP
+  PROFESSIONAL_LIABILITY
+  BOP
+  CYBER
+  EPLI
+  FLOOD
+  BOAT
+  MOTORCYCLE
+  RV
+  OTHER
+}
+
+enum PolicyStatus {
+  ACTIVE
+  EXPIRED
+  CANCELLED
+}
+
+enum DataSourceType {
+  CSV_UPLOAD
+  API_SYNC
+}
+
+enum DataSourceStatus {
+  ACTIVE
+  INACTIVE
+  ERROR
+}
+
+enum AnalysisType {
+  FULL_BOOK
+  SINGLE_CLIENT
+}
+
+enum AnalysisStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
+enum Priority {
+  HIGH
+  MEDIUM
+  LOW
+}
+
+enum InsightStatus {
+  NEW
+  CONTACTED
+  CONVERTED
+  DISMISSED
+}
+
+enum Severity {
+  HIGH
+  MEDIUM
+  LOW
+}
+
+enum RiskLevel {
+  HIGH
+  MEDIUM
+  LOW
+}
+
+enum UserRole {
+  OWNER
+  ADMIN
+  MEMBER
+  VIEWER
+}
+
+// ── Models ─────────────────────────────────────────────
+
+model Organization {
+  id         String   @id @default(cuid())
+  clerkOrgId String   @unique
+  name       String
+  settings   Json     @default("{}")
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  users                 User[]
+  dataSources           DataSource[]
+  clients               Client[]
+  policies              Policy[]
+  analyses              Analysis[]
+  crossSellInsights     CrossSellInsight[]
+  coverageGaps          CoverageGap[]
+  retentionRisks        RetentionRisk[]
+  carrierConcentrations CarrierConcentration[]
+  apiKeys               ApiKey[]
+
+  @@map("organizations")
+}
+
+model User {
+  id          String   @id @default(cuid())
+  clerkUserId String   @unique
+  orgId       String
+  role        UserRole @default(MEMBER)
+  email       String
+  name        String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  organization Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@index([orgId])
+  @@map("users")
+}
+
+model DataSource {
+  id            String           @id @default(cuid())
+  orgId         String
+  type          DataSourceType
+  name          String
+  status        DataSourceStatus @default(ACTIVE)
+  columnMapping Json?
+  lastSyncAt    DateTime?
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+
+  organization Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  clients      Client[]
+  policies     Policy[]
+  analyses     Analysis[]
+
+  @@index([orgId])
+  @@map("data_sources")
+}
+
+model Client {
+  id           String    @id @default(cuid())
+  orgId        String
+  dataSourceId String
+  externalId   String?
+  name         String
+  email        String?
+  phone        String?
+  address      String?
+  city         String?
+  state        String?
+  zip          String?
+  clientSince  DateTime?
+  tags         Json      @default("[]")
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  organization    Organization       @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  dataSource      DataSource         @relation(fields: [dataSourceId], references: [id], onDelete: Cascade)
+  policies        Policy[]
+  crossSellInsights CrossSellInsight[]
+  coverageGaps    CoverageGap[]
+  retentionRisks  RetentionRisk[]
+
+  @@unique([orgId, dataSourceId, externalId])
+  @@index([orgId])
+  @@index([dataSourceId])
+  @@map("clients")
+}
+
+model Policy {
+  id             String         @id @default(cuid())
+  orgId          String
+  clientId       String
+  dataSourceId   String
+  externalId     String?
+  policyNumber   String?
+  lineOfBusiness LineOfBusiness
+  carrier        String
+  premium        Float
+  effectiveDate  DateTime
+  expirationDate DateTime
+  status         PolicyStatus   @default(ACTIVE)
+  coverages      Json           @default("[]")
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  organization Organization  @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  client       Client        @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  dataSource   DataSource    @relation(fields: [dataSourceId], references: [id], onDelete: Cascade)
+  coverageGaps CoverageGap[]
+
+  @@unique([orgId, dataSourceId, externalId])
+  @@index([orgId])
+  @@index([clientId])
+  @@index([dataSourceId])
+  @@map("policies")
+}
+
+model Analysis {
+  id           String         @id @default(cuid())
+  orgId        String
+  dataSourceId String?
+  type         AnalysisType   @default(FULL_BOOK)
+  status       AnalysisStatus @default(PENDING)
+  startedAt    DateTime?
+  completedAt  DateTime?
+  summary      String?        @db.Text
+  metrics      Json           @default("{}")
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+
+  organization          Organization           @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  dataSource            DataSource?            @relation(fields: [dataSourceId], references: [id], onDelete: SetNull)
+  crossSellInsights     CrossSellInsight[]
+  coverageGaps          CoverageGap[]
+  retentionRisks        RetentionRisk[]
+  carrierConcentrations CarrierConcentration[]
+
+  @@index([orgId])
+  @@index([dataSourceId])
+  @@map("analyses")
+}
+
+model CrossSellInsight {
+  id                  String       @id @default(cuid())
+  orgId               String
+  analysisId          String
+  clientId            String
+  opportunityType     String
+  description         String       @db.Text
+  estimatedPremium    Float?
+  estimatedCommission Float?
+  priority            Priority     @default(MEDIUM)
+  status              InsightStatus @default(NEW)
+  createdAt           DateTime     @default(now())
+  updatedAt           DateTime     @updatedAt
+
+  organization Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  analysis     Analysis     @relation(fields: [analysisId], references: [id], onDelete: Cascade)
+  client       Client       @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  @@index([orgId])
+  @@index([analysisId])
+  @@index([clientId])
+  @@map("cross_sell_insights")
+}
+
+model CoverageGap {
+  id             String   @id @default(cuid())
+  orgId          String
+  analysisId     String
+  clientId       String
+  policyId       String?
+  gapType        String
+  description    String   @db.Text
+  severity       Severity @default(MEDIUM)
+  recommendation String?  @db.Text
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  analysis     Analysis     @relation(fields: [analysisId], references: [id], onDelete: Cascade)
+  client       Client       @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  policy       Policy?      @relation(fields: [policyId], references: [id], onDelete: SetNull)
+
+  @@index([orgId])
+  @@index([analysisId])
+  @@index([clientId])
+  @@map("coverage_gaps")
+}
+
+model RetentionRisk {
+  id              String   @id @default(cuid())
+  orgId           String
+  analysisId      String
+  clientId        String
+  riskScore       Int
+  factors         Json     @default("[]")
+  recommendedAction String? @db.Text
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  organization Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  analysis     Analysis     @relation(fields: [analysisId], references: [id], onDelete: Cascade)
+  client       Client       @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  @@index([orgId])
+  @@index([analysisId])
+  @@index([clientId])
+  @@map("retention_risks")
+}
+
+model CarrierConcentration {
+  id               String    @id @default(cuid())
+  orgId            String
+  analysisId       String
+  carrier          String
+  policyCount      Int
+  totalPremium     Float
+  percentageOfBook Float
+  riskLevel        RiskLevel @default(LOW)
+  createdAt        DateTime  @default(now())
+
+  organization Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  analysis     Analysis     @relation(fields: [analysisId], references: [id], onDelete: Cascade)
+
+  @@index([orgId])
+  @@index([analysisId])
+  @@map("carrier_concentrations")
+}
+
+model ApiKey {
+  id         String    @id @default(cuid())
+  orgId      String
+  name       String
+  keyHash    String    @unique
+  prefix     String
+  lastUsedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  organization Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@index([orgId])
+  @@index([keyHash])
+  @@map("api_keys")
+}
